@@ -1,0 +1,52 @@
+{
+  "name": "wix-data-mcp-server",
+  "version": "0.1.1",
+  "description": "MCP server for Wix CMS data collections with introspection",
+  "main": "dist/index.js",
+  "bin": {
+    "wix-data-mcp-server": "dist/index.js"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "vitest",
+    "test:integration": "vitest run tests/wix-sdk-integration.test.ts",
+    "prepublishOnly": "npm run build"
+  },
+  "files": [
+    "dist/**/*",
+    "README.md",
+    "package.json"
+  ],
+  "keywords": [
+    "mcp",
+    "wix",
+    "cms",
+    "data"
+  ],
+  "author": "jhlee111 <jhlee111@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jhlee111/wix-data-mcp-server.git"
+  },
+  "homepage": "https://github.com/jhlee111/wix-data-mcp-server#readme",
+  "bugs": {
+    "url": "https://github.com/jhlee111/wix-data-mcp-server/issues"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.18.0",
+    "@wix/data": "^1.0.283",
+    "@wix/sdk": "^1.12.0",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/jest": "^30.0.0",
+    "@types/node": "^20.14.10",
+    "tsx": "^4.16.2",
+    "typescript": "^5.5.3",
+    "vitest": "^3.2.4"
+  }
+}
