@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "wix-data": {
+      "command": "node",
+      "args": ["/Users/johndev/Dev/wix_data_mcp_server/dist/index.js"],
+      "env": {
+        "WIX_API_KEY": "your_wix_api_key_here",
+        "WIX_SITE_ID": "your_wix_site_id_here",
+        "WIX_ACCOUNT_ID": "your_wix_account_id_here"
+      }
+    }
+  }
+}
