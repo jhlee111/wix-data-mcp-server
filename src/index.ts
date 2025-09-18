@@ -11,6 +11,8 @@ import {
 import { createClient, ApiKeyStrategy } from '@wix/sdk';
 import { collections, items } from '@wix/data';
 import dotenv from 'dotenv';
+import fs from 'fs/promises';
+import path from 'path';
 
 dotenv.config();
 
@@ -81,6 +83,150 @@ class WixDataMCPServer {
   private setupToolHandlers(): void {
     this.server.setRequestHandler(ListToolsRequestSchema, async () => ({
       tools: [
+        {
+          name: 'create_collection',
+          description: 'Create a new data collection. ⚠️ CAUTION: This creates a permanent collection in the database. Requires explicit confirmation.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'string',
+                description: 'The unique ID for the collection (alphanumeric and underscores only, cannot start with number)',
+              },
+              displayName: {
+                type: 'string',
+                description: 'The display name for the collection',
+              },
+              fields: {
+                type: 'array',
+                description: 'Array of field definitions for the collection',
+                items: {
+                  type: 'object',
+                  properties: {
+                    key: {
+                      type: 'string',
+                      description: 'The field key/identifier (alphanumeric and underscores)',
+                    },
+                    displayName: {
+                      type: 'string',
+                      description: 'The display name for the field',
+                    },
+                    type: {
+                      type: 'string',
+                      enum: ['TEXT', 'NUMBER', 'BOOLEAN', 'DATETIME', 'IMAGE', 'DOCUMENT', 'URL', 'RICH_TEXT', 'REFERENCE', 'MULTI_REFERENCE', 'ARRAY_STRING', 'ARRAY_DOCUMENT', 'OBJECT', 'RICH_CONTENT', 'MEDIA_GALLERY', 'ADDRESS', 'PAGE_LINK', 'TIME', 'LANGUAGE', 'COLOR'],
+                      description: 'The field data type',
+                    },
+                    description: {
+                      type: 'string',
+                      description: 'Optional description for the field',
+                    },
+                  },
+                  required: ['key', 'type'],
+                },
+              },
+              permissions: {
+                type: 'object',
+                description: 'Collection permissions (optional, defaults to ADMIN for all)',
+                properties: {
+                  insert: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                    default: 'ADMIN',
+                  },
+                  update: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                    default: 'ADMIN',
+                  },
+                  remove: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                    default: 'ADMIN',
+                  },
+                  read: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                    default: 'ADMIN',
+                  },
+                },
+              },
+              confirm: {
+                type: 'boolean',
+                description: '⚠️ REQUIRED: Set to true to confirm collection creation',
+                default: false,
+              },
+            },
+            required: ['id', 'confirm'],
+          },
+        },
+        {
+          name: 'delete_collection',
+          description: 'Delete a data collection. ⚠️ EXTREME CAUTION: This PERMANENTLY deletes the entire collection and ALL its data. This action cannot be undone!',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              collectionId: {
+                type: 'string',
+                description: 'The ID of the collection to delete',
+              },
+              confirmDeletion: {
+                type: 'boolean',
+                description: '⚠️ REQUIRED: Set to true to confirm permanent deletion',
+                default: false,
+              },
+              doubleConfirm: {
+                type: 'string',
+                description: '⚠️ REQUIRED: Type "DELETE COLLECTION" exactly to double-confirm',
+              },
+            },
+            required: ['collectionId', 'confirmDeletion', 'doubleConfirm'],
+          },
+        },
+        {
+          name: 'update_collection',
+          description: 'Update a data collection\'s properties. ⚠️ CAUTION: Changes collection structure. Requires confirmation.',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'string',
+                description: 'The ID of the collection to update',
+              },
+              displayName: {
+                type: 'string',
+                description: 'New display name for the collection (optional)',
+              },
+              permissions: {
+                type: 'object',
+                description: 'Updated permissions (optional)',
+                properties: {
+                  insert: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                  },
+                  update: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                  },
+                  remove: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                  },
+                  read: {
+                    type: 'string',
+                    enum: ['ANYONE', 'SITE_MEMBER', 'SITE_MEMBER_AUTHOR', 'ADMIN'],
+                  },
+                },
+              },
+              confirm: {
+                type: 'boolean',
+                description: '⚠️ REQUIRED: Set to true to confirm collection update',
+                default: false,
+              },
+            },
+            required: ['id', 'confirm'],
+          },
+        },
         {
           name: 'list_collections',
           description: 'List data collections in the Wix site with optional search and field filtering. Use search to find specific collections and fields to limit returned data for token efficiency.',
@@ -305,6 +451,81 @@ class WixDataMCPServer {
             required: ['collectionId', 'operation'],
           },
         },
+        {
+          name: 'get_page_list',
+          description: 'List all Wix frontend pages with their metadata from src/pages directory',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              projectPath: {
+                type: 'string',
+                description: 'Path to the Wix project root directory (contains src/pages)',
+              },
+            },
+            required: ['projectPath'],
+          },
+        },
+        {
+          name: 'get_page_elements',
+          description: 'Get all UI elements and their types for a specific Wix page',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              projectPath: {
+                type: 'string',
+                description: 'Path to the Wix project root directory',
+              },
+              pageId: {
+                type: 'string',
+                description: 'The 5-letter page ID (e.g., "agclu", "b63a4")',
+              },
+            },
+            required: ['projectPath', 'pageId'],
+          },
+        },
+        {
+          name: 'get_element_type_info',
+          description: 'Get detailed properties and methods for a specific $w element type',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              projectPath: {
+                type: 'string',
+                description: 'Path to the Wix project root directory',
+              },
+              elementType: {
+                type: 'string',
+                description: 'The element type to get info for (e.g., "Button", "Text", "Image")',
+              },
+              includeInherited: {
+                type: 'boolean',
+                description: 'Include properties/methods from parent interfaces and mixins (default: true)',
+                default: true,
+              },
+            },
+            required: ['projectPath', 'elementType'],
+          },
+        },
+        {
+          name: 'list_available_element_types',
+          description: 'List all available $w element types with basic information',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              projectPath: {
+                type: 'string',
+                description: 'Path to the Wix project root directory',
+              },
+              category: {
+                type: 'string',
+                description: 'Filter by category: "all", "form", "display", "container", "media" (default: "all")',
+                enum: ['all', 'form', 'display', 'container', 'media'],
+                default: 'all',
+              },
+            },
+            required: ['projectPath'],
+          },
+        },
       ],
     }));
 
@@ -317,6 +538,15 @@ class WixDataMCPServer {
         await this.initializeWixClient();
 
         switch (name) {
+          case 'create_collection':
+            return await this.createCollection(args);
+
+          case 'delete_collection':
+            return await this.deleteCollection(args);
+
+          case 'update_collection':
+            return await this.updateCollection(args);
+
           case 'list_collections':
             return await this.listCollections(args);
 
@@ -344,6 +574,18 @@ class WixDataMCPServer {
           case 'aggregate_data':
             return await this.aggregateData(args);
 
+          case 'get_page_list':
+            return await this.getPageList(args?.projectPath as string);
+
+          case 'get_page_elements':
+            return await this.getPageElements(args?.projectPath as string, args?.pageId as string);
+
+          case 'get_element_type_info':
+            return await this.getElementTypeInfo(args?.projectPath as string, args?.elementType as string, args?.includeInherited as boolean);
+
+          case 'list_available_element_types':
+            return await this.listAvailableElementTypes(args?.projectPath as string, args?.category as string);
+
           default:
             throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
         }
@@ -358,6 +600,215 @@ class WixDataMCPServer {
         );
       }
     });
+  }
+
+  private async createCollection(args: any) {
+    const { id, displayName, fields = [], permissions, confirm } = args;
+
+    if (!confirm) {
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'create_collection',
+              status: 'confirmation_required',
+              message: '⚠️ Collection creation requires confirmation. Please set confirm=true to proceed.',
+              warning: 'This will create a permanent collection in your Wix database.',
+              collectionDetails: {
+                id,
+                displayName: displayName || id,
+                fields: fields.length > 0 ? fields : 'No custom fields (only system fields)',
+                permissions: permissions || {
+                  insert: 'ADMIN',
+                  update: 'ADMIN',
+                  remove: 'ADMIN',
+                  read: 'ADMIN'
+                }
+              }
+            }, null, 2),
+          },
+        ],
+      };
+    }
+
+    try {
+      console.error('[DEBUG] Creating collection:', { id, displayName, fields });
+
+      const collectionToCreate: any = {
+        _id: id,
+        displayName: displayName || id,
+        fields: fields || [],
+        permissions: permissions || {
+          insert: 'ADMIN',
+          update: 'ADMIN',
+          remove: 'ADMIN',
+          read: 'ADMIN'
+        }
+      };
+
+      const result = await this.wixClient.collections.createDataCollection(collectionToCreate);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'create_collection',
+              status: 'completed',
+              success: true,
+              message: `Successfully created collection '${id}'`,
+              collection: result.collection
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to create collection:', error);
+      throw error;
+    }
+  }
+
+  private async deleteCollection(args: any) {
+    const { collectionId, confirmDeletion, doubleConfirm } = args;
+
+    if (!confirmDeletion || doubleConfirm !== 'DELETE COLLECTION') {
+      // Try to get collection info to show what will be deleted
+      let collectionInfo = null;
+      let itemCount = 0;
+      try {
+        const collection = await this.wixClient.collections.getDataCollection(collectionId);
+        collectionInfo = collection.collection;
+
+        // Try to get item count
+        const items = await this.wixClient.items.aggregateDataItems(collectionId).count();
+        itemCount = items;
+      } catch (error) {
+        // Collection might not exist or error getting info
+        console.error('[DEBUG] Could not get collection info:', error);
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'delete_collection',
+              status: 'confirmation_required',
+              message: '⚠️⚠️⚠️ EXTREME CAUTION: Collection deletion requires double confirmation.',
+              warning: 'THIS ACTION CANNOT BE UNDONE! All data in the collection will be permanently lost!',
+              requirements: [
+                'Set confirmDeletion=true',
+                'Set doubleConfirm="DELETE COLLECTION" (exactly as shown)'
+              ],
+              collectionToDelete: {
+                id: collectionId,
+                displayName: collectionInfo?.displayName || 'Unknown',
+                itemCount: itemCount || 'Unknown',
+                fields: collectionInfo?.fields?.length || 'Unknown'
+              }
+            }, null, 2),
+          },
+        ],
+      };
+    }
+
+    try {
+      console.error('[DEBUG] Deleting collection:', collectionId);
+
+      await this.wixClient.collections.deleteDataCollection(collectionId);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'delete_collection',
+              status: 'completed',
+              success: true,
+              message: `Successfully deleted collection '${collectionId}' and all its data`,
+              warning: 'This action was permanent and cannot be undone'
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to delete collection:', error);
+      throw error;
+    }
+  }
+
+  private async updateCollection(args: any) {
+    const { id, displayName, permissions, confirm } = args;
+
+    if (!confirm) {
+      // Try to get current collection info
+      let currentCollection = null;
+      try {
+        const collection = await this.wixClient.collections.getDataCollection(id);
+        currentCollection = collection.collection;
+      } catch (error) {
+        console.error('[DEBUG] Could not get current collection info:', error);
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'update_collection',
+              status: 'confirmation_required',
+              message: '⚠️ Collection update requires confirmation. Please set confirm=true to proceed.',
+              warning: 'This will modify the collection structure and permissions.',
+              currentCollection: currentCollection ? {
+                id: currentCollection._id,
+                displayName: currentCollection.displayName,
+                permissions: currentCollection.permissions
+              } : 'Could not retrieve current collection info',
+              proposedChanges: {
+                displayName: displayName || 'No change',
+                permissions: permissions || 'No change'
+              }
+            }, null, 2),
+          },
+        ],
+      };
+    }
+
+    try {
+      console.error('[DEBUG] Updating collection:', { id, displayName, permissions });
+
+      // First get the current collection to preserve existing fields
+      const currentCollection = await this.wixClient.collections.getDataCollection(id);
+
+      const collectionToUpdate: any = {
+        _id: id,
+        displayName: displayName || currentCollection.collection.displayName,
+        fields: currentCollection.collection.fields, // Preserve existing fields
+        permissions: permissions || currentCollection.collection.permissions,
+        revision: currentCollection.collection.revision
+      };
+
+      const result = await this.wixClient.collections.updateDataCollection(collectionToUpdate);
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              operation: 'update_collection',
+              status: 'completed',
+              success: true,
+              message: `Successfully updated collection '${id}'`,
+              collection: result.collection
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to update collection:', error);
+      throw error;
+    }
   }
 
   private async listCollections(args: any = {}) {
@@ -715,6 +1166,408 @@ class WixDataMCPServer {
         },
       ],
     };
+  }
+
+  private async getPageList(projectPath: string) {
+    try {
+      console.error('[DEBUG] Getting page list from:', projectPath);
+
+      // Check if this is a Wix project by looking for wix.config.json
+      const wixConfigPath = path.join(projectPath, 'wix.config.json');
+      try {
+        await fs.access(wixConfigPath);
+      } catch (error) {
+        throw new Error(`This is not a Wix project directory. wix.config.json not found at ${wixConfigPath}. Page introspection tools only work within Wix project directories.`);
+      }
+
+      const pagesPath = path.join(projectPath, 'src', 'pages');
+
+      // Check if pages directory exists
+      try {
+        await fs.access(pagesPath);
+      } catch (error) {
+        throw new Error(`Pages directory not found at ${pagesPath}. Make sure projectPath points to the Wix project root.`);
+      }
+
+      // Read all files in pages directory
+      const files = await fs.readdir(pagesPath);
+
+      // Filter for .js files with the Wix page pattern (name.xxxxx.js)
+      const pageFiles = files.filter(file => {
+        const match = file.match(/^(.+?)\.([a-z0-9]{5})\.js$/);
+        return match !== null;
+      });
+
+      // Extract page information
+      const pages = pageFiles.map(file => {
+        const match = file.match(/^(.+?)\.([a-z0-9]{5})\.js$/)!;
+        return {
+          name: match[1],
+          pageId: match[2],
+          fileName: file,
+          jsPath: path.join(pagesPath, file),
+          typeDefPath: path.join(projectPath, '.wix', 'types', match[2], `${match[2]}.d.ts`)
+        };
+      });
+
+      // Check for master page
+      const masterPagePath = path.join(projectPath, '.wix', 'types', 'masterPage', 'masterPage.d.ts');
+      let hasMasterPage = false;
+      try {
+        await fs.access(masterPagePath);
+        hasMasterPage = true;
+      } catch {
+        // Master page doesn't exist
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              projectPath,
+              pagesDirectory: pagesPath,
+              pages,
+              pageCount: pages.length,
+              hasMasterPage,
+              masterPageTypeDefPath: hasMasterPage ? masterPagePath : null
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to get page list:', error);
+      throw error;
+    }
+  }
+
+  private async getPageElements(projectPath: string, pageId: string) {
+    try {
+      console.error('[DEBUG] Getting page elements for:', pageId);
+
+      // Check if this is a Wix project by looking for wix.config.json
+      const wixConfigPath = path.join(projectPath, 'wix.config.json');
+      try {
+        await fs.access(wixConfigPath);
+      } catch (error) {
+        throw new Error(`This is not a Wix project directory. wix.config.json not found at ${wixConfigPath}. Page introspection tools only work within Wix project directories.`);
+      }
+
+      // Read the type definition file for the page
+      const typeDefPath = path.join(projectPath, '.wix', 'types', pageId, `${pageId}.d.ts`);
+
+      let typeContent: string;
+      try {
+        typeContent = await fs.readFile(typeDefPath, 'utf-8');
+      } catch (error) {
+        throw new Error(`Type definition file not found at ${typeDefPath}. Make sure the pageId is correct.`);
+      }
+
+      // Parse the type definition to extract elements
+      const elements: any[] = [];
+
+      // Extract PageElementsMap
+      const pageElementsMatch = typeContent.match(/type\s+PageElementsMap\s*=\s*(?:MasterPageElementsMap\s*&\s*)?{([^}]*)}/s);
+      if (pageElementsMatch) {
+        const elementsContent = pageElementsMatch[1];
+        const elementMatches = elementsContent.matchAll(/"([^"]+)":\s*([^;]+);/g);
+
+        for (const match of elementMatches) {
+          const [, elementId, elementType] = match;
+          elements.push({
+            id: elementId,
+            type: elementType.trim()
+          });
+        }
+      }
+
+      // Check if it references MasterPageElementsMap
+      const referencesMasterPage = typeContent.includes('MasterPageElementsMap');
+
+      // If it references master page, also get master page elements
+      let masterPageElements: any[] = [];
+      if (referencesMasterPage) {
+        const masterPagePath = path.join(projectPath, '.wix', 'types', 'masterPage', 'masterPage.d.ts');
+        try {
+          const masterContent = await fs.readFile(masterPagePath, 'utf-8');
+          const masterElementsMatch = masterContent.match(/type\s+MasterPageElementsMap\s*=\s*{([^}]*)}/s);
+          if (masterElementsMatch) {
+            const elementsContent = masterElementsMatch[1];
+            const elementMatches = elementsContent.matchAll(/"([^"]+)":\s*([^;]+);/g);
+
+            for (const match of elementMatches) {
+              const [, elementId, elementType] = match;
+              masterPageElements.push({
+                id: elementId,
+                type: elementType.trim(),
+                fromMasterPage: true
+              });
+            }
+          }
+        } catch (error) {
+          console.error('[DEBUG] Could not read master page:', error);
+        }
+      }
+
+      // Combine all elements
+      const allElements = [...masterPageElements, ...elements];
+
+      // Group elements by type for summary
+      const elementsByType: Record<string, string[]> = {};
+      for (const element of allElements) {
+        const type = element.type;
+        if (!elementsByType[type]) {
+          elementsByType[type] = [];
+        }
+        elementsByType[type].push(element.id);
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              pageId,
+              typeDefPath,
+              referencesMasterPage,
+              elements: allElements,
+              elementCount: allElements.length,
+              pageSpecificCount: elements.length,
+              masterPageCount: masterPageElements.length,
+              elementsByType
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to get page elements:', error);
+      throw error;
+    }
+  }
+
+  private async getElementTypeInfo(projectPath: string, elementType: string, includeInherited: boolean = true) {
+    try {
+      console.error('[DEBUG] Getting type info for element:', elementType);
+
+      // Check if this is a Wix project by looking for wix.config.json
+      const wixConfigPath = path.join(projectPath, 'wix.config.json');
+      try {
+        await fs.access(wixConfigPath);
+      } catch (error) {
+        throw new Error(`This is not a Wix project directory. wix.config.json not found at ${wixConfigPath}. Page introspection tools only work within Wix project directories.`);
+      }
+
+      const wTypePath = path.join(projectPath, '.wix', 'types', 'wix-code-types', 'dist', 'types', 'common', '$w.d.ts');
+
+      let typeContent: string;
+      try {
+        typeContent = await fs.readFile(wTypePath, 'utf-8');
+      } catch (error) {
+        throw new Error(`$w type definitions not found at ${wTypePath}. Make sure the project has Wix types installed.`);
+      }
+
+      // Clean element type (remove $w. prefix if present)
+      const cleanType = elementType.replace('$w.', '');
+
+      // Find the interface definition for this element
+      const interfaceRegex = new RegExp(`interface\\s+${cleanType}\\s+(?:extends\\s+([^{]+))?\\s*{([^}]*(?:{[^}]*}[^}]*)*)\\}`, 's');
+      const interfaceMatch = typeContent.match(interfaceRegex);
+
+      if (!interfaceMatch) {
+        throw new Error(`Element type '${cleanType}' not found in $w type definitions.`);
+      }
+
+      const [, extendsClause, interfaceBody] = interfaceMatch;
+
+      // Parse parent interfaces and mixins
+      let parentTypes: string[] = [];
+      if (extendsClause && includeInherited) {
+        parentTypes = extendsClause.split(',').map(t => t.trim());
+      }
+
+      // Extract properties and methods from the interface body
+      const members: any[] = [];
+
+      // Match properties and methods
+      const memberRegex = /^\s*(?:readonly\s+)?(\w+)(?:\?)?:\s*([^;]+);/gm;
+      let match;
+      while ((match = memberRegex.exec(interfaceBody)) !== null) {
+        const [, memberName, memberType] = match;
+        const isFunction = memberType.includes('=>') || memberType.includes('(');
+        members.push({
+          name: memberName,
+          type: isFunction ? 'method' : 'property',
+          signature: memberType.trim(),
+          inherited: false
+        });
+      }
+
+      // If includeInherited, also get members from parent types
+      let inheritedMembers: any[] = [];
+      if (includeInherited && parentTypes.length > 0) {
+        for (const parentType of parentTypes) {
+          const cleanParent = parentType.replace('$w.', '');
+          const parentRegex = new RegExp(`interface\\s+${cleanParent}\\s*(?:extends\\s+[^{]+)?\\s*{([^}]*(?:{[^}]*}[^}]*)*)\\}`, 's');
+          const parentMatch = typeContent.match(parentRegex);
+
+          if (parentMatch) {
+            const parentBody = parentMatch[1];
+            let parentMemberMatch;
+            while ((parentMemberMatch = memberRegex.exec(parentBody)) !== null) {
+              const [, memberName, memberType] = parentMemberMatch;
+              const isFunction = memberType.includes('=>') || memberType.includes('(');
+              inheritedMembers.push({
+                name: memberName,
+                type: isFunction ? 'method' : 'property',
+                signature: memberType.trim(),
+                inherited: true,
+                from: cleanParent
+              });
+            }
+          }
+        }
+      }
+
+      // Combine and deduplicate members
+      const allMembers = [...members, ...inheritedMembers];
+      const uniqueMembers = allMembers.reduce((acc: any[], member: any) => {
+        if (!acc.find((m: any) => m.name === member.name)) {
+          acc.push(member);
+        }
+        return acc;
+      }, []);
+
+      // Categorize members
+      const properties = uniqueMembers.filter((m: any) => m.type === 'property');
+      const methods = uniqueMembers.filter((m: any) => m.type === 'method');
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              elementType: cleanType,
+              extends: parentTypes,
+              properties: properties,
+              methods: methods,
+              propertyCount: properties.length,
+              methodCount: methods.length,
+              totalMembers: uniqueMembers.length,
+              inheritedCount: uniqueMembers.filter((m: any) => m.inherited).length
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to get element type info:', error);
+      throw error;
+    }
+  }
+
+  private async listAvailableElementTypes(projectPath: string, category: string = 'all') {
+    try {
+      console.error('[DEBUG] Listing available element types, category:', category);
+
+      // Check if this is a Wix project by looking for wix.config.json
+      const wixConfigPath = path.join(projectPath, 'wix.config.json');
+      try {
+        await fs.access(wixConfigPath);
+      } catch (error) {
+        throw new Error(`This is not a Wix project directory. wix.config.json not found at ${wixConfigPath}. Page introspection tools only work within Wix project directories.`);
+      }
+
+      const wTypePath = path.join(projectPath, '.wix', 'types', 'wix-code-types', 'dist', 'types', 'common', '$w.d.ts');
+
+      let typeContent: string;
+      try {
+        typeContent = await fs.readFile(wTypePath, 'utf-8');
+      } catch (error) {
+        throw new Error(`$w type definitions not found at ${wTypePath}. Make sure the project has Wix types installed.`);
+      }
+
+      // Find all interface definitions in the $w namespace
+      const interfaceRegex = /interface\s+(\w+)\s+(?:extends\s+([^{]+))?\s*{/g;
+      const elementTypes: any[] = [];
+
+      let match;
+      while ((match = interfaceRegex.exec(typeContent)) !== null) {
+        const [, typeName, extendsClause] = match;
+
+        // Skip non-element types (mixins, handlers, etc.)
+        if (typeName.endsWith('Mixin') || typeName.endsWith('Handler') || typeName.endsWith('Event') ||
+            typeName.endsWith('Options') || typeName.endsWith('Validator') || typeName.endsWith('Callback')) {
+          continue;
+        }
+
+        // Determine category based on extends clause or type name
+        let elementCategory = 'other';
+        if (extendsClause) {
+          if (extendsClause.includes('FormElement')) {
+            elementCategory = 'form';
+          } else if (extendsClause.includes('Container') || typeName.includes('Container') ||
+                     typeName === 'Box' || typeName === 'Column' || typeName === 'Section') {
+            elementCategory = 'container';
+          } else if (typeName === 'Image' || typeName === 'Video' || typeName === 'AudioPlayer' ||
+                     typeName === 'Gallery') {
+            elementCategory = 'media';
+          } else if (typeName === 'Text' || typeName === 'RichTextBox' || typeName === 'CollapsibleText') {
+            elementCategory = 'display';
+          }
+        }
+
+        // Additional categorization based on type name
+        if (elementCategory === 'other') {
+          if (typeName === 'Button' || typeName === 'TextInput' || typeName === 'Dropdown' ||
+              typeName === 'Checkbox' || typeName === 'RadioButtonGroup' || typeName === 'Switch' ||
+              typeName === 'Slider' || typeName === 'DatePicker' || typeName === 'TimePicker') {
+            elementCategory = 'form';
+          } else if (typeName === 'Text' || typeName === 'Table' || typeName === 'Repeater') {
+            elementCategory = 'display';
+          }
+        }
+
+        // Apply category filter
+        if (category === 'all' || category === elementCategory) {
+          elementTypes.push({
+            name: typeName,
+            category: elementCategory,
+            extends: extendsClause ? extendsClause.split(',').map(t => t.trim()) : []
+          });
+        }
+      }
+
+      // Sort alphabetically
+      elementTypes.sort((a, b) => a.name.localeCompare(b.name));
+
+      // Group by category
+      const byCategory: Record<string, any[]> = {};
+      for (const element of elementTypes) {
+        if (!byCategory[element.category]) {
+          byCategory[element.category] = [];
+        }
+        byCategory[element.category].push(element);
+      }
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify({
+              totalTypes: elementTypes.length,
+              requestedCategory: category,
+              elementTypes: category === 'all' ? byCategory : elementTypes,
+              categories: Object.keys(byCategory).map(cat => ({
+                name: cat,
+                count: byCategory[cat].length
+              }))
+            }, null, 2),
+          },
+        ],
+      };
+    } catch (error) {
+      console.error('[ERROR] Failed to list element types:', error);
+      throw error;
+    }
   }
 
   private setupErrorHandling(): void {
