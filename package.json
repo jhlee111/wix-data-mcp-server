@@ -1,6 +1,6 @@
 {
   "name": "wix-data-mcp-server",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "MCP server for Wix CMS data collections with introspection",
   "main": "dist/index.js",
   "bin": {
