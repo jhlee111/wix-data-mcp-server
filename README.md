@@ -62,6 +62,11 @@ Configure as an MCP server in Cursor settings with the same command structure.
 
 ## Available Tools
 
+### Collection Management
+- **`create_collection`** - Create new data collections (requires confirmation)
+- **`delete_collection`** - Delete collections permanently (requires double confirmation)
+- **`update_collection`** - Update collection properties and permissions (requires confirmation)
+
 ### Data Introspection
 - **`list_collections`** - List data collections with optional search and field filtering
 - **`get_collection_schema`** - Get schema and field definitions for a collection
@@ -77,7 +82,13 @@ Configure as an MCP server in Cursor settings with the same command structure.
 - **`delete_item`** - Remove items from collections (requires confirmation)
 - **`bulk_insert`** - Insert multiple items at once (requires confirmation)
 
-All data modification operations require `confirm: true` parameter for safety.
+### Wix Page Introspection
+- **`get_page_list`** - List all frontend pages from a Wix project
+- **`get_page_elements`** - Get UI elements and their types for a specific page
+- **`get_element_type_info`** - Get detailed properties and methods for $w element types
+- **`list_available_element_types`** - List all available $w element types with categorization
+
+All data modification operations require `confirm: true` parameter for safety. Collection deletion requires double confirmation for safety.
 
 ## ⚠️ Disclaimer
 
